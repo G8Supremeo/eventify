@@ -1,0 +1,591 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Suprimify Convene — Pitch Deck</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      :root {
+        --bg-base: #07091a;
+        --bg-card: rgba(15, 21, 43, 0.85);
+        --accent: #8b5cf6;
+        --accent-2: #06b6d4;
+        --accent-3: #ec4899;
+        --text: #f1f5ff;
+        --muted: #a8b3d4;
+        --border: rgba(255, 255, 255, 0.12);
+        --gradient: linear-gradient(135deg, #8b5cf6 0%, #06b6d4 100%);
+      }
+
+      * { box-sizing: border-box; }
+
+      html, body {
+        margin: 0;
+        height: 100%;
+        font-family: 'Inter', system-ui, sans-serif;
+        background: var(--bg-base);
+        color: var(--text);
+        overflow: hidden;
+      }
+
+      body {
+        background-image:
+          radial-gradient(ellipse 70% 60% at 0% 0%, rgba(139, 92, 246, 0.25), transparent 60%),
+          radial-gradient(ellipse 80% 60% at 100% 0%, rgba(6, 182, 212, 0.18), transparent 65%),
+          radial-gradient(ellipse 60% 50% at 50% 110%, rgba(236, 72, 153, 0.1), transparent 65%);
+      }
+
+      .deck {
+        height: 100%;
+        max-width: 1180px;
+        margin: 0 auto;
+        padding: clamp(1rem, 3vw, 2rem);
+        display: flex;
+        flex-direction: column;
+      }
+
+      header.top {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding-bottom: 0.75rem;
+        border-bottom: 1px solid var(--border);
+      }
+
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 0.7rem;
+      }
+
+      .brand-mark {
+        width: 36px;
+        height: 36px;
+        background: var(--gradient);
+        border-radius: 10px;
+        display: grid;
+        place-items: center;
+        font-family: 'Plus Jakarta Sans', sans-serif;
+        font-weight: 800;
+        font-size: 1.1rem;
+      }
+
+      .brand-text { display: flex; flex-direction: column; line-height: 1.1; }
+      .brand-text small {
+        font-size: 0.68rem;
+        color: var(--muted);
+        text-transform: uppercase;
+        letter-spacing: 0.16em;
+      }
+      .brand-text strong {
+        background: var(--gradient);
+        -webkit-background-clip: text;
+        background-clip: text;
+        color: transparent;
+        font-family: 'Plus Jakarta Sans', sans-serif;
+        font-size: 1.05rem;
+      }
+
+      .counter {
+        font-family: 'JetBrains Mono', monospace;
+        font-size: 0.78rem;
+        color: var(--muted);
+      }
+
+      .viewport {
+        flex: 1;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 1rem 0;
+        min-height: 0;
+      }
+
+      .slide {
+        display: none;
+        width: 100%;
+        animation: enter 0.45s ease;
+      }
+
+      .slide.active { display: block; }
+
+      @keyframes enter {
+        from { opacity: 0; transform: translateY(12px); }
+        to { opacity: 1; transform: translateY(0); }
+      }
+
+      .card {
+        background: var(--bg-card);
+        border: 1px solid var(--border);
+        border-radius: 1.4rem;
+        padding: clamp(1.5rem, 4vw, 2.75rem);
+        box-shadow: 0 24px 80px rgba(0, 0, 0, 0.4);
+        backdrop-filter: blur(20px);
+      }
+
+      .eyebrow {
+        margin: 0 0 0.75rem;
+        font-size: 0.78rem;
+        text-transform: uppercase;
+        letter-spacing: 0.16em;
+        color: var(--accent-2);
+        font-weight: 700;
+      }
+
+      h1 {
+        margin: 0 0 0.75rem;
+        font-family: 'Plus Jakarta Sans', sans-serif;
+        font-size: clamp(2rem, 4.5vw, 2.85rem);
+        font-weight: 800;
+        letter-spacing: -0.03em;
+        line-height: 1.1;
+      }
+
+      h2 {
+        margin: 0 0 1rem;
+        font-family: 'Plus Jakarta Sans', sans-serif;
+        font-size: clamp(1.4rem, 3vw, 1.95rem);
+        font-weight: 700;
+        letter-spacing: -0.02em;
+      }
+
+      .text-gradient {
+        background: var(--gradient);
+        -webkit-background-clip: text;
+        background-clip: text;
+        color: transparent;
+      }
+
+      p.lead {
+        margin: 0;
+        font-size: clamp(1rem, 1.7vw, 1.18rem);
+        color: var(--muted);
+        max-width: 56ch;
+        line-height: 1.6;
+      }
+
+      ul {
+        margin: 1rem 0 0;
+        padding-left: 1.2rem;
+        color: #d4dcf2;
+        line-height: 1.7;
+      }
+
+      ul li { margin-bottom: 0.4rem; }
+
+      .grid-2 {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 1.5rem;
+        margin-top: 1.5rem;
+      }
+
+      .grid-3 {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 1.25rem;
+        margin-top: 1.5rem;
+      }
+
+      @media (max-width: 800px) {
+        .grid-2, .grid-3 { grid-template-columns: 1fr; }
+      }
+
+      .feature {
+        background: rgba(139, 92, 246, 0.08);
+        border: 1px solid rgba(139, 92, 246, 0.2);
+        border-radius: 1rem;
+        padding: 1.2rem;
+        text-align: left;
+      }
+
+      .feature h3 {
+        margin: 0 0 0.5rem;
+        font-family: 'Plus Jakarta Sans', sans-serif;
+        font-size: 1.05rem;
+      }
+
+      .feature p {
+        margin: 0;
+        color: var(--muted);
+        font-size: 0.9rem;
+      }
+
+      .feature .icon {
+        font-size: 1.6rem;
+        margin-bottom: 0.5rem;
+        display: block;
+      }
+
+      .pill {
+        display: inline-block;
+        padding: 0.4rem 0.85rem;
+        background: rgba(139, 92, 246, 0.15);
+        border: 1px solid rgba(139, 92, 246, 0.3);
+        border-radius: 999px;
+        font-size: 0.8rem;
+        color: var(--text);
+        margin-top: 1rem;
+      }
+
+      .mono {
+        font-family: 'JetBrains Mono', monospace;
+        font-size: 0.82rem;
+        background: rgba(0, 0, 0, 0.4);
+        border: 1px solid var(--border);
+        border-radius: 0.6rem;
+        padding: 1rem;
+        margin-top: 1rem;
+        color: #cbd5f5;
+        white-space: pre-wrap;
+      }
+
+      footer.nav {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding-top: 1rem;
+        border-top: 1px solid var(--border);
+        flex-wrap: wrap;
+        gap: 1rem;
+      }
+
+      .dots {
+        display: flex;
+        gap: 0.4rem;
+        flex-wrap: wrap;
+      }
+
+      .dots button {
+        width: 9px;
+        height: 9px;
+        border-radius: 50%;
+        border: none;
+        background: rgba(168, 179, 212, 0.4);
+        cursor: pointer;
+        padding: 0;
+      }
+
+      .dots button[aria-current='true'] {
+        background: var(--accent);
+        box-shadow: 0 0 12px var(--accent);
+      }
+
+      .hint { font-size: 0.78rem; color: var(--muted); }
+
+      .center { text-align: center; }
+      .center .lead { margin: 1rem auto 0; }
+
+      .logo-mark {
+        width: 60px;
+        height: 60px;
+        margin: 0 auto 1.5rem;
+        border-radius: 16px;
+        background: var(--gradient);
+        display: grid;
+        place-items: center;
+        font-family: 'Plus Jakarta Sans', sans-serif;
+        font-weight: 800;
+        font-size: 1.5rem;
+        box-shadow: 0 0 32px rgba(139, 92, 246, 0.5);
+      }
+
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        margin-top: 1rem;
+        font-size: 0.92rem;
+      }
+      th, td {
+        text-align: left;
+        padding: 0.55rem 0.75rem;
+        border-bottom: 1px solid var(--border);
+      }
+      th { color: var(--accent-2); font-weight: 600; }
+      td:first-child {
+        font-family: 'JetBrains Mono', monospace;
+        font-size: 0.85rem;
+        color: var(--accent);
+      }
+
+      @media print {
+        body { overflow: auto; }
+        .slide { display: block !important; page-break-after: always; }
+        .viewport { align-items: flex-start; }
+        footer.nav { display: none; }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="deck">
+      <header class="top">
+        <div class="brand">
+          <div class="brand-mark">S</div>
+          <div class="brand-text">
+            <small>Suprimify</small>
+            <strong>Convene</strong>
+          </div>
+        </div>
+        <div class="counter" id="counter">1 / 10</div>
+      </header>
+
+      <div class="viewport">
+        <!-- 1. Title -->
+        <section class="slide active card center" data-slide="0">
+          <div class="logo-mark">S</div>
+          <p class="eyebrow">Suprimify presents</p>
+          <h1>The convening layer for <span class="text-gradient">local AI tech communities</span></h1>
+          <p class="lead">
+            A modern event platform purpose-built for AI conferences, workshops, summer schools,
+            hackathons, paper-reading circles, and Sunday-afternoon meetups.
+          </p>
+          <span class="pill">Assignment 2 — Event Planning Platform · Make it yours</span>
+        </section>
+
+        <!-- 2. Problem -->
+        <section class="slide card" data-slide="1">
+          <p class="eyebrow">The opportunity</p>
+          <h2>Local AI groups exist on Telegram, WhatsApp, and Notion docs.</h2>
+          <p class="lead">
+            Generic event tools (Eventbrite, Meetup.com, Luma) are too heavy, too generic, or too
+            expensive for the scrappy, recurring nature of grassroots AI communities. Convene is
+            optimized for the way these groups actually run: open RSVPs, recurring Tuesday
+            sessions, online + in-person hybrids, and word-of-mouth share links.
+          </p>
+        </section>
+
+        <!-- 3. Core capabilities -->
+        <section class="slide card" data-slide="2">
+          <p class="eyebrow">What it does</p>
+          <h2>One link. Map pin. RSVP. Reminder.</h2>
+          <div class="grid-3">
+            <div class="feature">
+              <span class="icon">🔗</span>
+              <h3>Shareable deep links</h3>
+              <p>Every event gets a public URL — viewable and RSVP-able without an account.</p>
+            </div>
+            <div class="feature">
+              <span class="icon">🗺️</span>
+              <h3>Embedded maps</h3>
+              <p>Free OpenStreetMap geocoding + Leaflet drops a pin on the venue automatically.</p>
+            </div>
+            <div class="feature">
+              <span class="icon">🔔</span>
+              <h3>Browser reminders</h3>
+              <p>Each attendee picks how far ahead — 15 min to 1 day — and we fire the OS notification.</p>
+            </div>
+            <div class="feature">
+              <span class="icon">↻</span>
+              <h3>Recurring series</h3>
+              <p>Weekly, biweekly, or monthly. Calendar view auto-expands occurrences.</p>
+            </div>
+            <div class="feature">
+              <span class="icon">👥</span>
+              <h3>Attendee list</h3>
+              <p>Organizers see who's going / maybe / skipping with notes and guest counts.</p>
+            </div>
+            <div class="feature">
+              <span class="icon">📅</span>
+              <h3>Calendar view</h3>
+              <p>Month grid showing every event you host or RSVP'd to in one place.</p>
+            </div>
+          </div>
+        </section>
+
+        <!-- 4. Milestones -->
+        <section class="slide card" data-slide="3">
+          <p class="eyebrow">Assignment milestones</p>
+          <h2>Checklist — complete</h2>
+          <ul>
+            <li><strong>41.</strong> Standard auth (register, login, JWT, bcrypt, "remember email", password change, password strength meter)</li>
+            <li><strong>42.</strong> Create events with title, description, date, time, location, banner color, cover emoji</li>
+            <li><strong>43.</strong> Edit own events (owner-only enforcement on backend)</li>
+            <li><strong>44.</strong> Shareable link `/events/&lt;shareId&gt;` accessible without auth</li>
+            <li><strong>45.</strong> Embedded Leaflet map with pin + OpenStreetMap geocoding</li>
+            <li><strong>46.</strong> Browser notification reminder per RSVP, configurable lead time</li>
+          </ul>
+          <span class="pill">Bonus: attendee list · calendar view · recurring events · theme toggle</span>
+        </section>
+
+        <!-- 5. React concepts -->
+        <section class="slide card" data-slide="4">
+          <p class="eyebrow">React engineering</p>
+          <h2>Patterns, mapped to assignment requirements</h2>
+          <table>
+            <tr>
+              <th>Pattern</th>
+              <th>Where</th>
+            </tr>
+            <tr>
+              <td>useParams</td>
+              <td>EventDetailPage handles both numeric ids and share ids</td>
+            </tr>
+            <tr>
+              <td>Redux Toolkit</td>
+              <td>authSlice · eventsSlice · rsvpsSlice with async thunks</td>
+            </tr>
+            <tr>
+              <td>useEffect</td>
+              <td>Notification scheduling, data hydration, recurrence expansion</td>
+            </tr>
+            <tr>
+              <td>react-leaflet</td>
+              <td>MapView wrapper with Nominatim geocoding</td>
+            </tr>
+            <tr>
+              <td>Custom hooks</td>
+              <td>useNotifications · useTheme · useToast</td>
+            </tr>
+            <tr>
+              <td>useMemo</td>
+              <td>Stat aggregation, calendar event-by-day map, recurrence expansion</td>
+            </tr>
+            <tr>
+              <td>Protected routes</td>
+              <td>ProtectedRoute + ?redirect query param</td>
+            </tr>
+          </table>
+        </section>
+
+        <!-- 6. Architecture -->
+        <section class="slide card" data-slide="5">
+          <p class="eyebrow">System architecture</p>
+          <h2>End-to-end data flow</h2>
+          <ol style="line-height: 1.7; color: #d4dcf2; padding-left: 1.2rem;">
+            <li>Browser → Vite-bundled SPA loads → Redux store hydrates from JWT in localStorage.</li>
+            <li>SPA hits Express API → API issues JWT, reads/writes SQLite via better-sqlite3.</li>
+            <li>Geocoding handled client-side with rate-limited Nominatim queries.</li>
+            <li>Map tiles streamed from OpenStreetMap.</li>
+            <li>RSVPs trigger client-side Notification API timers; persisted dedup map prevents double-firing across reloads.</li>
+            <li>Recurring events stored as a single row + expanded into occurrences in the UI.</li>
+          </ol>
+        </section>
+
+        <!-- 7. The brand & UX -->
+        <section class="slide card" data-slide="6">
+          <p class="eyebrow">Make it yours</p>
+          <h2>Designed for AI communities — not generic events</h2>
+          <p class="lead">
+            Convene narrows hard. Categories, copy, and defaults all assume the user is hosting an
+            <em>AI workshop</em>, not a wedding. That focus shows up in details:
+          </p>
+          <ul>
+            <li>Categories: AI Conference · Workshop · Webinar · Summer School · Hackathon · Meetup · Paper Reading</li>
+            <li>Default cover emoji & banner color seeded from selected category</li>
+            <li>Online events (Zoom / Meet) get their own RSVP-only join URL flow</li>
+            <li>Capacity-aware RSVPs ("This event is full") for popular workshops</li>
+            <li>Modern dark/light theme with `prefers-color-scheme` default</li>
+          </ul>
+        </section>
+
+        <!-- 8. Demo flow -->
+        <section class="slide card" data-slide="7">
+          <p class="eyebrow">3-minute walkthrough</p>
+          <h2>How to demo it live</h2>
+          <ol style="line-height: 1.75; color: #d4dcf2; padding-left: 1.2rem;">
+            <li>Hit landing page → toggle theme → register an account.</li>
+            <li>Create event "Lagos AI Builders · September Meetup" — type CcHub Lagos → Find on map → pin drops.</li>
+            <li>Set recurrence to weekly with 3-month end date.</li>
+            <li>Publish → click <strong>Share event</strong> → URL copied.</li>
+            <li>Open in incognito → page loads with no login. Click "Sign in to RSVP".</li>
+            <li>Sign in as second user → confirm RSVP with 30 min reminder.</li>
+            <li>As organizer, click "Show attendees" — see the second user.</li>
+            <li>Visit /calendar — recurring weekly meetup appears across the month grid.</li>
+            <li>Visit /my-rsvps — list of upcoming events I'm attending.</li>
+          </ol>
+        </section>
+
+        <!-- 9. Stack -->
+        <section class="slide card" data-slide="8">
+          <p class="eyebrow">Technical footprint</p>
+          <h2>Stack &amp; delivery</h2>
+          <div class="grid-2">
+            <div>
+              <h3>Frontend</h3>
+              <ul>
+                <li>React 19 + Vite</li>
+                <li>React Router 6</li>
+                <li>Redux Toolkit</li>
+                <li>react-leaflet 5 + Leaflet</li>
+                <li>date-fns for date math</li>
+              </ul>
+            </div>
+            <div>
+              <h3>Backend</h3>
+              <ul>
+                <li>Express on Node.js</li>
+                <li>better-sqlite3</li>
+                <li>JWT + bcryptjs</li>
+                <li>Nominatim (OpenStreetMap)</li>
+                <li>Browser Notification API</li>
+              </ul>
+            </div>
+          </div>
+          <div class="mono">cd event-platform
+npm install
+npm run server   # API on http://localhost:4300
+npm run dev      # UI on http://localhost:5173</div>
+        </section>
+
+        <!-- 10. Outro -->
+        <section class="slide card center" data-slide="9">
+          <p class="eyebrow">Suprimify</p>
+          <h1>Convene.</h1>
+          <p class="lead">
+            Real auth. Real maps. Real notifications. Built for the people gathering around AI in
+            living rooms, co-working spaces, and university halls.
+          </p>
+          <span class="pill">Suprimify · Convene · Event Planning Platform</span>
+        </section>
+      </div>
+
+      <footer class="nav">
+        <div class="dots" id="dots" role="tablist" aria-label="Slides"></div>
+        <p class="hint">← → arrow keys · Home / End · Click dots</p>
+      </footer>
+    </div>
+
+    <script>
+      (function () {
+        const slides = Array.from(document.querySelectorAll('.slide'))
+        const counter = document.getElementById('counter')
+        const dotsWrap = document.getElementById('dots')
+        let index = 0
+
+        slides.forEach((_, i) => {
+          const b = document.createElement('button')
+          b.type = 'button'
+          b.setAttribute('aria-label', 'Go to slide ' + (i + 1))
+          b.addEventListener('click', () => go(i))
+          dotsWrap.appendChild(b)
+        })
+        const dots = Array.from(dotsWrap.querySelectorAll('button'))
+
+        function go(i) {
+          index = Math.max(0, Math.min(slides.length - 1, i))
+          slides.forEach((el, j) => {
+            const on = j === index
+            el.classList.toggle('active', on)
+          })
+          dots.forEach((d, j) => d.setAttribute('aria-current', j === index ? 'true' : 'false'))
+          counter.textContent = (index + 1) + ' / ' + slides.length
+        }
+
+        document.addEventListener('keydown', (e) => {
+          if (e.key === 'ArrowRight' || e.key === 'PageDown') go(index + 1)
+          if (e.key === 'ArrowLeft' || e.key === 'PageUp') go(index - 1)
+          if (e.key === 'Home') go(0)
+          if (e.key === 'End') go(slides.length - 1)
+        })
+
+        go(0)
+      })()
+    </script>
+  </body>
+</html>
