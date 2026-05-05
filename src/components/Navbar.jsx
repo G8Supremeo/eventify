@@ -99,10 +99,21 @@ export default function Navbar({ theme, onToggleTheme }) {
                     {user.name?.[0]?.toUpperCase() || 'U'}
                   </span>
                   <div>
-                    <strong>{user.name}</strong>
+                    <strong>
+                      {user.name}
+                      {user.role === 'admin' && <span className="role-badge-inline">ADMIN</span>}
+                    </strong>
                     <small>{user.email}</small>
                   </div>
                 </div>
+                {user.role === 'admin' && (
+                  <button
+                    className="user-menu-admin"
+                    onClick={() => { setUserMenuOpen(false); close(); navigate('/portal/overview') }}
+                  >
+                    Operator portal
+                  </button>
+                )}
                 <button onClick={() => { setUserMenuOpen(false); close(); navigate('/profile') }}>
                   Profile
                 </button>

@@ -11,6 +11,10 @@ dotenv.config()
 const app = express()
 const PORT = process.env.PORT || 4300
 const JWT_SECRET = process.env.JWT_SECRET || 'convene-dev-secret-change-me'
+const ADMIN_EMAILS = (process.env.ADMIN_EMAILS || '')
+  .split(',')
+  .map((e) => e.trim().toLowerCase())
+  .filter(Boolean)
 
 app.use(cors({ origin: (origin, cb) => cb(null, true), credentials: true }))
 app.use(express.json({ limit: '1mb' }))
@@ -18,9 +22,9 @@ app.use(express.json({ limit: '1mb' }))
 app.get('/', (_req, res) => {
   res.status(200).json({
     service: 'Suprimify Convene API',
-    version: '1.0.0',
+    version: '1.1.0',
     status: 'running',
-    endpoints: ['/api/health', '/api/auth/*', '/api/events/*', '/api/rsvps/*'],
+    endpoints: ['/api/health', '/api/auth/*', '/api/events/*', '/api/rsvps/*', '/api/admin/*'],
   })
 })
 
@@ -33,6 +37,8 @@ const userPublic = (u) => ({
   email: u.email,
   avatarColor: u.avatar_color || '#7c3aed',
   bio: u.bio || '',
+  role: u.role || 'user',
+  suspended: !!u.suspended,
   createdAt: u.created_at,
 })
 
@@ -43,6 +49,7 @@ const eventRow = (row) => {
     shareId: row.share_id,
     ownerId: row.owner_id,
     ownerName: row.owner_name,
+    ownerEmail: row.owner_email,
     ownerAvatarColor: row.owner_avatar_color,
     title: row.title,
     description: row.description,
@@ -63,6 +70,7 @@ const eventRow = (row) => {
     bannerColor: row.banner_color,
     coverEmoji: row.cover_emoji,
     status: row.status,
+    featured: !!row.featured,
     rsvpCount: row.rsvp_count ?? 0,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
@@ -73,12 +81,26 @@ const makeToken = (userId) => jwt.sign({ userId }, JWT_SECRET, { expiresIn: '14d
 
 const makeShareId = () => crypto.randomBytes(6).toString('base64url')
 
+const writeAudit = (actorId, action, targetType, targetId, details = '') => {
+  try {
+    db.prepare(
+      'INSERT INTO audit_log (actor_id, action, target_type, target_id, details) VALUES (?, ?, ?, ?, ?)',
+    ).run(actorId, action, targetType, targetId, details)
+  } catch {
+    /* non-fatal */
+  }
+}
+
 const auth = (req, res, next) => {
   const token = req.headers.authorization?.replace('Bearer ', '')
   if (!token) return res.status(401).json({ error: 'Unauthorized' })
   try {
     const payload = jwt.verify(token, JWT_SECRET)
-    req.userId = payload.userId
+    const user = db.prepare('SELECT * FROM users WHERE id = ?').get(payload.userId)
+    if (!user) return res.status(401).json({ error: 'Account not found' })
+    if (user.suspended) return res.status(403).json({ error: 'Your account is suspended. Contact the administrator.' })
+    req.userId = user.id
+    req.user = user
     return next()
   } catch {
     return res.status(401).json({ error: 'Invalid or expired token' })
@@ -90,12 +112,25 @@ const optionalAuth = (req, _res, next) => {
   if (!token) return next()
   try {
     const payload = jwt.verify(token, JWT_SECRET)
-    req.userId = payload.userId
+    const user = db.prepare('SELECT * FROM users WHERE id = ?').get(payload.userId)
+    if (user && !user.suspended) {
+      req.userId = user.id
+      req.user = user
+    }
   } catch {
     /* ignore */
   }
   return next()
 }
+
+const requireAdmin = (req, res, next) => {
+  if (!req.user || req.user.role !== 'admin') {
+    return res.status(403).json({ error: 'Administrator access required' })
+  }
+  return next()
+}
+
+const isAdmin = (user) => user && user.role === 'admin'
 
 // ── Auth ──
 app.post('/api/auth/register', (req, res) => {
@@ -103,15 +138,25 @@ app.post('/api/auth/register', (req, res) => {
   if (!name || !email || !password) return res.status(400).json({ error: 'All fields are required' })
   if (password.length < 6) return res.status(400).json({ error: 'Password must be at least 6 characters' })
   if (!/\S+@\S+\.\S+/.test(email)) return res.status(400).json({ error: 'Invalid email address' })
-  const existing = db.prepare('SELECT id FROM users WHERE email = ?').get(email.trim().toLowerCase())
+  const cleanEmail = email.trim().toLowerCase()
+  const existing = db.prepare('SELECT id FROM users WHERE email = ?').get(cleanEmail)
   if (existing) return res.status(409).json({ error: 'An account with this email already exists' })
   const hash = bcrypt.hashSync(password, 10)
   const colors = ['#7c3aed', '#06b6d4', '#10b981', '#f59e0b', '#ef4444', '#3b82f6', '#ec4899', '#14b8a6']
   const color = colors[Math.floor(Math.random() * colors.length)]
+
+  // Decide initial role:
+  // - If this email is in ADMIN_EMAILS env list → admin
+  // - If no users exist yet (this will be #1) → admin (platform owner)
+  // - Otherwise → user
+  const userCount = db.prepare('SELECT COUNT(*) AS c FROM users').get().c
+  const role = ADMIN_EMAILS.includes(cleanEmail) || userCount === 0 ? 'admin' : 'user'
+
   const result = db
-    .prepare('INSERT INTO users (name, email, password_hash, avatar_color) VALUES (?, ?, ?, ?)')
-    .run(name.trim(), email.trim().toLowerCase(), hash, color)
+    .prepare('INSERT INTO users (name, email, password_hash, avatar_color, role) VALUES (?, ?, ?, ?, ?)')
+    .run(name.trim(), cleanEmail, hash, color, role)
   const user = db.prepare('SELECT * FROM users WHERE id = ?').get(result.lastInsertRowid)
+  writeAudit(user.id, 'user.register', 'user', user.id, `role=${role}`)
   return res.json({ token: makeToken(user.id), user: userPublic(user) })
 })
 
@@ -122,25 +167,23 @@ app.post('/api/auth/login', (req, res) => {
   if (!user || !bcrypt.compareSync(password, user.password_hash)) {
     return res.status(401).json({ error: 'Invalid email or password' })
   }
+  if (user.suspended) {
+    return res.status(403).json({ error: 'Your account is suspended. Contact the administrator.' })
+  }
+  writeAudit(user.id, 'user.login', 'user', user.id)
   return res.json({ token: makeToken(user.id), user: userPublic(user) })
 })
 
-app.get('/api/me', auth, (req, res) => {
-  const user = db.prepare('SELECT * FROM users WHERE id = ?').get(req.userId)
-  if (!user) return res.status(404).json({ error: 'User not found' })
-  return res.json({ user: userPublic(user) })
-})
+app.get('/api/me', auth, (req, res) => res.json({ user: userPublic(req.user) }))
 
 app.put('/api/me', auth, (req, res) => {
   const { name, avatarColor, bio } = req.body || {}
-  const user = db.prepare('SELECT * FROM users WHERE id = ?').get(req.userId)
-  if (!user) return res.status(404).json({ error: 'User not found' })
-  const newName = (name ?? user.name).trim()
+  const newName = (name ?? req.user.name).trim()
   if (!newName) return res.status(400).json({ error: 'Name cannot be empty' })
   db.prepare('UPDATE users SET name = ?, avatar_color = ?, bio = ? WHERE id = ?').run(
     newName,
-    avatarColor || user.avatar_color,
-    bio ?? user.bio,
+    avatarColor || req.user.avatar_color,
+    bio ?? req.user.bio,
     req.userId,
   )
   const updated = db.prepare('SELECT * FROM users WHERE id = ?').get(req.userId)
@@ -151,8 +194,7 @@ app.put('/api/me/password', auth, (req, res) => {
   const { currentPassword, newPassword } = req.body || {}
   if (!currentPassword || !newPassword) return res.status(400).json({ error: 'Both passwords are required' })
   if (newPassword.length < 6) return res.status(400).json({ error: 'Password must be at least 6 characters' })
-  const user = db.prepare('SELECT * FROM users WHERE id = ?').get(req.userId)
-  if (!bcrypt.compareSync(currentPassword, user.password_hash)) {
+  if (!bcrypt.compareSync(currentPassword, req.user.password_hash)) {
     return res.status(401).json({ error: 'Current password is incorrect' })
   }
   db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(bcrypt.hashSync(newPassword, 10), req.userId)
@@ -161,14 +203,14 @@ app.put('/api/me/password', auth, (req, res) => {
 
 // ── Events ──
 const EVENT_SELECT = `
-  SELECT e.*, u.name AS owner_name, u.avatar_color AS owner_avatar_color,
+  SELECT e.*, u.name AS owner_name, u.email AS owner_email, u.avatar_color AS owner_avatar_color,
          (SELECT COUNT(*) FROM rsvps WHERE event_id = e.id AND status = 'going') AS rsvp_count
   FROM events e
   JOIN users u ON u.id = e.owner_id
 `
 
 app.get('/api/events', optionalAuth, (req, res) => {
-  const { category, search, when } = req.query
+  const { category, search, when, featured } = req.query
   const params = []
   let where = "WHERE e.status = 'published'"
   if (category && category !== 'all') {
@@ -185,8 +227,11 @@ app.get('/api/events', optionalAuth, (req, res) => {
   } else if (when === 'past') {
     where += ' AND e.event_date < date(\'now\')'
   }
+  if (featured === '1') {
+    where += ' AND e.featured = 1'
+  }
   const rows = db
-    .prepare(`${EVENT_SELECT} ${where} ORDER BY e.event_date ASC, e.event_time ASC LIMIT 200`)
+    .prepare(`${EVENT_SELECT} ${where} ORDER BY e.featured DESC, e.event_date ASC, e.event_time ASC LIMIT 200`)
     .all(...params)
   return res.json({ events: rows.map(eventRow) })
 })
@@ -207,7 +252,7 @@ app.get('/api/events/share/:shareId', optionalAuth, (req, res) => {
       .prepare('SELECT id, status, guest_count AS guestCount, note, notify_before_minutes AS notifyBeforeMinutes FROM rsvps WHERE event_id = ? AND user_id = ?')
       .get(row.id, req.userId) || null
   }
-  return res.json({ event: eventRow(row), myRsvp, isOwner: req.userId === row.owner_id })
+  return res.json({ event: eventRow(row), myRsvp, isOwner: req.userId === row.owner_id, isAdmin: isAdmin(req.user) })
 })
 
 app.get('/api/events/:id', optionalAuth, (req, res) => {
@@ -219,7 +264,7 @@ app.get('/api/events/:id', optionalAuth, (req, res) => {
       .prepare('SELECT id, status, guest_count AS guestCount, note, notify_before_minutes AS notifyBeforeMinutes FROM rsvps WHERE event_id = ? AND user_id = ?')
       .get(row.id, req.userId) || null
   }
-  return res.json({ event: eventRow(row), myRsvp, isOwner: req.userId === row.owner_id })
+  return res.json({ event: eventRow(row), myRsvp, isOwner: req.userId === row.owner_id, isAdmin: isAdmin(req.user) })
 })
 
 const validateEvent = (body) => {
@@ -258,13 +303,16 @@ app.post('/api/events', auth, (req, res) => {
     Number(capacity), recurrence, recurrenceEnd, bannerColor, coverEmoji,
   )
   const row = db.prepare(`${EVENT_SELECT} WHERE e.id = ?`).get(result.lastInsertRowid)
+  writeAudit(req.userId, 'event.create', 'event', row.id, row.title)
   return res.status(201).json({ event: eventRow(row) })
 })
 
 app.put('/api/events/:id', auth, (req, res) => {
   const event = db.prepare('SELECT * FROM events WHERE id = ?').get(req.params.id)
   if (!event) return res.status(404).json({ error: 'Event not found' })
-  if (event.owner_id !== req.userId) return res.status(403).json({ error: 'You can only edit your own events' })
+  if (event.owner_id !== req.userId && !isAdmin(req.user)) {
+    return res.status(403).json({ error: 'You can only edit your own events' })
+  }
   const errs = validateEvent({ ...event, ...req.body, isOnline: req.body.isOnline ?? !!event.is_online })
   if (errs.length) return res.status(400).json({ error: errs.join('; ') })
   const merged = {
@@ -301,14 +349,18 @@ app.put('/api/events/:id', auth, (req, res) => {
     merged.banner_color, merged.cover_emoji, merged.status, req.params.id,
   )
   const row = db.prepare(`${EVENT_SELECT} WHERE e.id = ?`).get(req.params.id)
+  writeAudit(req.userId, isAdmin(req.user) && event.owner_id !== req.userId ? 'event.admin_edit' : 'event.update', 'event', row.id, row.title)
   return res.json({ event: eventRow(row) })
 })
 
 app.delete('/api/events/:id', auth, (req, res) => {
   const event = db.prepare('SELECT * FROM events WHERE id = ?').get(req.params.id)
   if (!event) return res.status(404).json({ error: 'Event not found' })
-  if (event.owner_id !== req.userId) return res.status(403).json({ error: 'You can only delete your own events' })
+  if (event.owner_id !== req.userId && !isAdmin(req.user)) {
+    return res.status(403).json({ error: 'You can only delete your own events' })
+  }
   db.prepare('DELETE FROM events WHERE id = ?').run(req.params.id)
+  writeAudit(req.userId, isAdmin(req.user) && event.owner_id !== req.userId ? 'event.admin_delete' : 'event.delete', 'event', event.id, event.title)
   return res.json({ deleted: true })
 })
 
@@ -351,7 +403,7 @@ app.delete('/api/events/:id/rsvp', auth, (req, res) => {
 app.get('/api/events/:id/rsvps', auth, (req, res) => {
   const event = db.prepare('SELECT * FROM events WHERE id = ?').get(req.params.id)
   if (!event) return res.status(404).json({ error: 'Event not found' })
-  if (event.owner_id !== req.userId) {
+  if (event.owner_id !== req.userId && !isAdmin(req.user)) {
     return res.status(403).json({ error: 'Only the event organizer can view the attendee list' })
   }
   const rsvps = db.prepare(`
@@ -367,7 +419,7 @@ app.get('/api/events/:id/rsvps', auth, (req, res) => {
 app.get('/api/me/rsvps', auth, (req, res) => {
   const rows = db.prepare(`
     SELECT r.id AS rsvpId, r.status, r.guest_count AS guestCount, r.notify_before_minutes AS notifyBeforeMinutes,
-           e.*, u.name AS owner_name, u.avatar_color AS owner_avatar_color,
+           e.*, u.name AS owner_name, u.email AS owner_email, u.avatar_color AS owner_avatar_color,
            (SELECT COUNT(*) FROM rsvps WHERE event_id = e.id AND status = 'going') AS rsvp_count
     FROM rsvps r
     JOIN events e ON e.id = r.event_id
@@ -386,6 +438,144 @@ app.get('/api/me/rsvps', auth, (req, res) => {
   })
 })
 
+// ── Admin ──
+app.get('/api/admin/stats', auth, requireAdmin, (_req, res) => {
+  const totalUsers = db.prepare('SELECT COUNT(*) AS c FROM users').get().c
+  const admins = db.prepare("SELECT COUNT(*) AS c FROM users WHERE role = 'admin'").get().c
+  const suspended = db.prepare('SELECT COUNT(*) AS c FROM users WHERE suspended = 1').get().c
+  const totalEvents = db.prepare('SELECT COUNT(*) AS c FROM events').get().c
+  const upcomingEvents = db.prepare("SELECT COUNT(*) AS c FROM events WHERE event_date >= date('now')").get().c
+  const totalRsvps = db.prepare("SELECT COUNT(*) AS c FROM rsvps WHERE status = 'going'").get().c
+  const featuredEvents = db.prepare('SELECT COUNT(*) AS c FROM events WHERE featured = 1').get().c
+  const newUsersThisWeek = db.prepare("SELECT COUNT(*) AS c FROM users WHERE created_at >= datetime('now', '-7 days')").get().c
+  const newEventsThisWeek = db.prepare("SELECT COUNT(*) AS c FROM events WHERE created_at >= datetime('now', '-7 days')").get().c
+  const byCategory = db.prepare("SELECT category, COUNT(*) AS count FROM events GROUP BY category ORDER BY count DESC").all()
+  return res.json({
+    totalUsers, admins, suspended,
+    totalEvents, upcomingEvents, totalRsvps,
+    featuredEvents, newUsersThisWeek, newEventsThisWeek,
+    byCategory,
+  })
+})
+
+app.get('/api/admin/users', auth, requireAdmin, (req, res) => {
+  const search = (req.query.search || '').trim().toLowerCase()
+  const params = []
+  let where = ''
+  if (search) {
+    where = 'WHERE lower(u.name) LIKE ? OR lower(u.email) LIKE ?'
+    params.push(`%${search}%`, `%${search}%`)
+  }
+  const rows = db.prepare(`
+    SELECT u.*,
+           (SELECT COUNT(*) FROM events WHERE owner_id = u.id) AS events_count,
+           (SELECT COUNT(*) FROM rsvps WHERE user_id = u.id AND status = 'going') AS rsvp_count
+    FROM users u ${where}
+    ORDER BY u.created_at DESC
+    LIMIT 500
+  `).all(...params)
+  return res.json({
+    users: rows.map((u) => ({
+      ...userPublic(u),
+      eventsCount: u.events_count,
+      rsvpCount: u.rsvp_count,
+    })),
+  })
+})
+
+app.patch('/api/admin/users/:id/role', auth, requireAdmin, (req, res) => {
+  const { role } = req.body || {}
+  if (!['admin', 'user'].includes(role)) return res.status(400).json({ error: 'Invalid role' })
+  const target = db.prepare('SELECT * FROM users WHERE id = ?').get(req.params.id)
+  if (!target) return res.status(404).json({ error: 'User not found' })
+  if (target.id === req.userId && role !== 'admin') {
+    return res.status(400).json({ error: 'You cannot demote yourself' })
+  }
+  if (target.role === 'admin' && role === 'user') {
+    const adminCount = db.prepare("SELECT COUNT(*) AS c FROM users WHERE role = 'admin'").get().c
+    if (adminCount <= 1) {
+      return res.status(400).json({ error: 'Cannot demote the last administrator' })
+    }
+  }
+  db.prepare('UPDATE users SET role = ? WHERE id = ?').run(role, target.id)
+  writeAudit(req.userId, role === 'admin' ? 'user.promote' : 'user.demote', 'user', target.id, target.email)
+  const updated = db.prepare('SELECT * FROM users WHERE id = ?').get(target.id)
+  return res.json({ user: userPublic(updated) })
+})
+
+app.patch('/api/admin/users/:id/suspend', auth, requireAdmin, (req, res) => {
+  const { suspended } = req.body || {}
+  const target = db.prepare('SELECT * FROM users WHERE id = ?').get(req.params.id)
+  if (!target) return res.status(404).json({ error: 'User not found' })
+  if (target.id === req.userId) return res.status(400).json({ error: 'You cannot suspend yourself' })
+  if (target.role === 'admin' && suspended) {
+    return res.status(400).json({ error: 'Demote this admin before suspending' })
+  }
+  db.prepare('UPDATE users SET suspended = ? WHERE id = ?').run(suspended ? 1 : 0, target.id)
+  writeAudit(req.userId, suspended ? 'user.suspend' : 'user.unsuspend', 'user', target.id, target.email)
+  const updated = db.prepare('SELECT * FROM users WHERE id = ?').get(target.id)
+  return res.json({ user: userPublic(updated) })
+})
+
+app.delete('/api/admin/users/:id', auth, requireAdmin, (req, res) => {
+  const target = db.prepare('SELECT * FROM users WHERE id = ?').get(req.params.id)
+  if (!target) return res.status(404).json({ error: 'User not found' })
+  if (target.id === req.userId) return res.status(400).json({ error: 'You cannot delete yourself' })
+  if (target.role === 'admin') {
+    const adminCount = db.prepare("SELECT COUNT(*) AS c FROM users WHERE role = 'admin'").get().c
+    if (adminCount <= 1) return res.status(400).json({ error: 'Cannot delete the last administrator' })
+  }
+  db.prepare('DELETE FROM users WHERE id = ?').run(target.id)
+  writeAudit(req.userId, 'user.delete', 'user', target.id, target.email)
+  return res.json({ deleted: true })
+})
+
+app.get('/api/admin/events', auth, requireAdmin, (req, res) => {
+  const search = (req.query.search || '').trim().toLowerCase()
+  const params = []
+  let where = ''
+  if (search) {
+    where = 'WHERE lower(e.title) LIKE ? OR lower(u.name) LIKE ? OR lower(u.email) LIKE ?'
+    const like = `%${search}%`
+    params.push(like, like, like)
+  }
+  const rows = db.prepare(`${EVENT_SELECT} ${where} ORDER BY e.created_at DESC LIMIT 500`).all(...params)
+  return res.json({ events: rows.map(eventRow) })
+})
+
+app.patch('/api/admin/events/:id/feature', auth, requireAdmin, (req, res) => {
+  const { featured } = req.body || {}
+  const event = db.prepare('SELECT * FROM events WHERE id = ?').get(req.params.id)
+  if (!event) return res.status(404).json({ error: 'Event not found' })
+  db.prepare('UPDATE events SET featured = ? WHERE id = ?').run(featured ? 1 : 0, event.id)
+  writeAudit(req.userId, featured ? 'event.feature' : 'event.unfeature', 'event', event.id, event.title)
+  const row = db.prepare(`${EVENT_SELECT} WHERE e.id = ?`).get(event.id)
+  return res.json({ event: eventRow(row) })
+})
+
+app.get('/api/admin/audit', auth, requireAdmin, (_req, res) => {
+  const rows = db.prepare(`
+    SELECT a.*, u.name AS actor_name, u.email AS actor_email
+    FROM audit_log a
+    LEFT JOIN users u ON u.id = a.actor_id
+    ORDER BY a.created_at DESC
+    LIMIT 200
+  `).all()
+  return res.json({
+    entries: rows.map((r) => ({
+      id: r.id,
+      action: r.action,
+      targetType: r.target_type,
+      targetId: r.target_id,
+      details: r.details,
+      actorId: r.actor_id,
+      actorName: r.actor_name,
+      actorEmail: r.actor_email,
+      createdAt: r.created_at,
+    })),
+  })
+})
+
 // ── 404 + error handlers ──
 app.use((req, res) => res.status(404).json({ error: `No route for ${req.method} ${req.path}` }))
 
@@ -398,4 +588,8 @@ app.use((err, _req, res, _next) => {
 app.listen(PORT, () => {
   // eslint-disable-next-line no-console
   console.log(`Suprimify Convene API running on http://localhost:${PORT}`)
+  if (ADMIN_EMAILS.length) {
+    // eslint-disable-next-line no-console
+    console.log(`Admin email allowlist: ${ADMIN_EMAILS.join(', ')}`)
+  }
 })

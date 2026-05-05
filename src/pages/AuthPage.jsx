@@ -146,6 +146,11 @@ export default function AuthPage({ mode }) {
               {isRegister ? 'Sign in' : 'Create account'}
             </Link>
           </p>
+          {!isRegister && (
+            <p className="auth-operator-link">
+              <Link to="/portal/signin">Platform administrator? Sign in via the operator portal →</Link>
+            </p>
+          )}
         </section>
       </main>
     </div>

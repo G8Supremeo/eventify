@@ -14,6 +14,13 @@ Built as a portfolio/assignment project demonstrating React Router with deep lin
 - Profile page with editable display name, bio, avatar color
 - In-app password change
 
+### Platform administrators (who owns the instance?)
+- **Administrators** run the site: dedicated **Operator portal** at `/portal` (sign-in at `/portal/signin`) — own layout, no consumer navbar. Stats, all users, all events, suspend users, promote/demote admins, feature events, audit log.
+- **Regular users** only manage **their own** events and RSVPs — they never see `/portal`. Legacy URL `/admin` redirects to `/portal/overview`.
+- **Bootstrap:** the **first account** registered on an empty database becomes an admin automatically.
+- **Production:** set `ADMIN_EMAILS=email1@org.com,email2@org.com` in `.env`; those accounts are promoted to admin whenever the server starts. If there are users but no admin, the **oldest** user is promoted on boot.
+- Admins appear in the nav user menu with an **ADMIN** badge and a **Platform admin** link.
+
 ### Events
 - Create events with title, description, date, time, duration, capacity, and category
 - Categories tailored to AI gatherings (Conference · Workshop · Webinar · Summer School · Hackathon · Meetup · Paper Reading)
@@ -65,7 +72,7 @@ Built as a portfolio/assignment project demonstrating React Router with deep lin
 - **Frontend:** React 19, Vite, React Router 6, Redux Toolkit, react-leaflet 5, date-fns
 - **Backend:** Express, JWT, bcryptjs, better-sqlite3
 - **Maps:** OpenStreetMap (free, no API key) via Leaflet + Nominatim geocoding
-- **Database:** SQLite with auto-applied schema (users · events · rsvps)
+- **Database:** SQLite with auto-applied schema (users · events · rsvps · audit_log); user roles (`admin` / `user`) and moderation fields (`suspended`, `featured`)
 
 ---
 
@@ -92,7 +99,7 @@ Listens on `http://localhost:4300`. The SQLite file `convene.db` is created auto
 cd event-platform
 npm run dev
 ```
-Opens on `http://localhost:5173`.
+Opens on `http://localhost:5300`.
 
 ### 4. Try the full flow
 

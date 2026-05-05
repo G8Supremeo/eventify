@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
+import { Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom'
 import { useDispatch, useSelector } from 'react-redux'
 
 import './App.css'
@@ -16,6 +16,9 @@ import MyEventsPage from './pages/MyEventsPage'
 import MyRsvpsPage from './pages/MyRsvpsPage'
 import CalendarPage from './pages/CalendarPage'
 import ProfilePage from './pages/ProfilePage'
+import AdminPage from './pages/AdminPage'
+import AdminPortalLayout from './portal/AdminPortalLayout'
+import AdminPortalSignIn from './portal/AdminPortalSignIn'
 
 import { fetchMe } from './store/authSlice'
 import { fetchMyRsvps } from './store/rsvpsSlice'
@@ -33,6 +36,30 @@ function ProtectedRoute({ children }) {
   return children
 }
 
+function AdminRoute({ children }) {
+  const user = useSelector((state) => state.auth.user)
+  const hydrated = useSelector((state) => state.auth.hydrated)
+  const location = useLocation()
+  if (!hydrated) return null
+  if (!user) {
+    const redirect = encodeURIComponent(`${location.pathname}${location.search || ''}`)
+    return <Navigate to={`/portal/signin?redirect=${redirect}`} replace />
+  }
+  if (user.role !== 'admin') return <Navigate to="/dashboard" replace />
+  return children
+}
+
+function MainShell({ theme, onToggleTheme }) {
+  return (
+    <div className="app-shell">
+      <Navbar theme={theme} onToggleTheme={onToggleTheme} />
+      <main className="app-main">
+        <Outlet />
+      </main>
+    </div>
+  )
+}
+
 export default function App() {
   const dispatch = useDispatch()
   const { theme, toggleTheme } = useTheme()
@@ -41,14 +68,12 @@ export default function App() {
   const hydrated = useSelector((state) => state.auth.hydrated)
   const myRsvps = useSelector((state) => state.rsvps.mine)
 
-  // Hydrate auth on mount
   useEffect(() => {
     if (localStorage.getItem(TOKEN_KEY)) {
       dispatch(fetchMe())
     }
   }, [dispatch])
 
-  // Refresh RSVPs whenever user changes (for notification scheduling)
   useEffect(() => {
     if (user) dispatch(fetchMyRsvps())
   }, [dispatch, user])
@@ -65,10 +90,22 @@ export default function App() {
   }
 
   return (
-    <div className="app-shell">
-      <Navbar theme={theme} onToggleTheme={toggleTheme} />
-      <main className="app-main">
-        <Routes>
+    <>
+      <Routes>
+        <Route path="/portal/signin" element={<AdminPortalSignIn addToast={addToast} />} />
+        <Route
+          path="/portal"
+          element={
+            <AdminRoute>
+              <AdminPortalLayout theme={theme} onToggleTheme={toggleTheme} />
+            </AdminRoute>
+          }
+        >
+          <Route index element={<Navigate to="/portal/overview" replace />} />
+          <Route path=":tab" element={<AdminPage addToast={addToast} />} />
+        </Route>
+
+        <Route element={<MainShell theme={theme} onToggleTheme={toggleTheme} />}>
           <Route path="/" element={<LandingPage isAuthed={!!user} />} />
           <Route path="/discover" element={<DiscoverPage />} />
           <Route path="/login" element={user ? <Navigate to="/dashboard" replace /> : <AuthPage mode="login" />} />
@@ -79,17 +116,14 @@ export default function App() {
           <Route path="/my-events" element={<ProtectedRoute><MyEventsPage /></ProtectedRoute>} />
           <Route path="/my-rsvps" element={<ProtectedRoute><MyRsvpsPage /></ProtectedRoute>} />
           <Route path="/profile" element={<ProtectedRoute><ProfilePage addToast={addToast} /></ProtectedRoute>} />
+          <Route path="/admin" element={<Navigate to="/portal/overview" replace />} />
           <Route path="/events/new" element={<ProtectedRoute><CreateEventPage addToast={addToast} /></ProtectedRoute>} />
           <Route path="/events/:id/edit" element={<ProtectedRoute><EditEventPage addToast={addToast} /></ProtectedRoute>} />
-
-          {/* Public deep link — accepts numeric id or shareId */}
           <Route path="/events/:idOrShareId" element={<EventDetailPage addToast={addToast} />} />
-
           <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
-      </main>
-
+        </Route>
+      </Routes>
       <Toast toasts={toasts} removeToast={removeToast} />
-    </div>
+    </>
   )
 }

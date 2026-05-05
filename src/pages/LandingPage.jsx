@@ -104,6 +104,9 @@ export default function LandingPage({ isAuthed }) {
       <footer className="landing-footer">
         <span>© {new Date().getFullYear()} Suprimify · Convene</span>
         <span>Built with React, Redux, Leaflet, Express, and SQLite</span>
+        <Link to="/portal/signin" className="landing-footer-link">
+          Operator portal
+        </Link>
       </footer>
     </div>
   )
